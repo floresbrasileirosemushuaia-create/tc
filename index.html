@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <title>TC Bank - Monopoly</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: white; color: black; }
+        .logo { width: 200px; height: 150px; margin: 0 auto 20px; display: block; }
+        input, select, button { margin: 5px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        button { background: #f0f0f0; cursor: pointer; }
+        button:hover { background: #e0e0e0; }
+        ul { list-style: none; padding: 0; }
+        li { padding: 5px; margin: 2px 0; }
+        .positive { color: green; }
+        .negative { color: red; }
+        .balance { font-size: 1.2em; font-weight: bold; }
+        #dashboard { max-width: 400px; margin: 0 auto; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <svg class="logo" viewBox="0 0 200 150" xmlns="http://www.w3.org/2000/svg">
+        <!-- Logo simples: Mecânico (stick figure) consertando guanaco (como llama) em elevador de carro -->
+        <!-- Guanaco sob elevador -->
+        <rect x="50" y="80" width="100" height="50" fill="brown" rx="10"/> <!-- Corpo guanaco -->
+        <circle cx="100" cy="60" r="20" fill="tan"/> <!-- Cabeça -->
+        <line x1="80" y1="90" x2="60" y2="110" stroke="black" stroke-width="2"/> <!-- Perna 1 -->
+        <line x1="120" y1="90" x2="140" y2="110" stroke="black" stroke-width="2"/> <!-- Perna 2 -->
+        <line x1="70" y1="80" x2="50" y2="70" stroke="black" stroke-width="2"/> <!-- Perna frente -->
+        <line x1="130" y1="80" x2="150" y2="70" stroke="black" stroke-width="2"/> <!-- Perna trás -->
+        <!-- Elevador carro-like -->
+        <rect x="40" y="50" width="120" height="30" fill="gray"/>
+        <!-- Mecânico -->
+        <circle cx="30" cy="40" r="10" fill="blue"/> <!-- Cabeça -->
+        <line x1="30" y1="50" x2="30" y2="70" stroke="blue" stroke-width="3"/> <!-- Corpo -->
+        <line x1="20" y1="60" x2="10" y2="80" stroke="blue" stroke-width="2"/> <!-- Braço com ferramenta -->
+        <line x1="40" y1="60" x2="50" y2="80" stroke="blue" stroke-width="2"/> <!-- Braço outro -->
+        <line x1="25" y1="70" x2="15" y2="90" stroke="blue" stroke-width="2"/> <!-- Perna -->
+        <line x1="35" y1="70" x2="45" y2="90" stroke="blue" stroke-width="2"/> <!-- Perna -->
+        <text x="100" y="140" font-size="20" text-anchor="middle" fill="black">TC Bank</text>
+    </svg>
+    <div id="login">
+        <h1>TC Bank - Monopoly</h1>
+        <label>Escolha seu slot (1-10):</label>
+        <select id="playerSlot">
+            <option value="1">Jogador 1</option>
+            <option value="2">Jogador 2</option>
+            <!-- ... até 10 -->
+            <option value="10">Jogador 10</option>
+        </select>
+        <input id="playerName" placeholder="Seu nome">
+        <button onclick="setName()">Definir Nome</button>
+        <p>Ou entre como <button onclick="loginAdmin()">TC Bank (Admin)</button></p>
+    </div>
+    <div id="dashboard" class="hidden">
+        <h2>Olá, <span id="userName"></span> (Slot <span id="slot"></span>)</h2>
+        <p class="balance">Saldo: TC$ <span id="balance">0</span></p>
+        <button onclick="updateData()">Atualizar</button>
+        <h3>Últimas Operações:</h3>
+        <ul id="operations"></ul>
+        <h3>Transferência:</h3>
+        <select id="recipient">
+            <option value="TC Bank">TC Bank</option>
+            <!-- Preenchido dinamicamente -->
+        </select>
+        <input id="amount" type="number" min="1" placeholder="Valor">
+        <label><input type="checkbox" id="toAll"> Para todos (exceto admin)</label>
+        <button onclick="transfer()">Transferir</button>
+        <div id="clearDiv" class="hidden"><button onclick="clearGame()">Limpar Partida (Admin)</button></div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/SEU_SCRIPT_ID/exec'; // Substitua pela URL do deploy
+        let currentUser = '';
+        let currentSlot = '';
+
+        async function fetchData() {
+            const response = await fetch(SCRIPT_URL);
+            return await response.json();
+        }
+
+        async function postData(action, params) {
+            const formData = new FormData();
+            Object.keys(params).forEach(key => formData.append(key, params[key]));
+            formData.append('action', action);
+            const response = await fetch(SCRIPT_URL, { method: 'POST', body: formData });
+            return await response.json();
+        }
+
+        window.setName = async () => {
+            const slot = document.getElementById('playerSlot').value;
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) return alert('Digite seu nome');
+            const res = await postData('updateName', { playerNum: slot, name });
+            if (res.success) {
+                currentUser = name;
+                currentSlot = slot;
+                document.getElementById('login').classList.add('hidden');
+                document.getElementById('dashboard').classList.remove('hidden');
+                document.getElementById('userName').textContent = name;
+                document.getElementById('slot').textContent = slot;
+                updateData();
+            }
+        };
+
+        window.loginAdmin = () => {
+            currentUser = 'TC Bank';
+            document.getElementById('login').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+            document.getElementById('userName').textContent = 'TC Bank';
+            document.getElementById('clearDiv').classList.remove('hidden');
+            updateData();
+        };
+
+        window.updateData = async () => {
+            const data = await fetchData();
+            const slotNum = parseInt(currentSlot);
+            const player = data.players.find(p => p.number === slotNum);
+            document.getElementById('balance').textContent = (player ? player.balance : 0).toLocaleString('pt-BR');
+
+            // Preencher recipients
+            const select = document.getElementById('recipient');
+            select.innerHTML = '<option value="TC Bank">TC Bank</option>';
+            data.players.forEach(p => {
+                if (p.name && p.number !== slotNum) {
+                    const opt = document.createElement('option');
+                    opt.value = p.name;
+                    opt.text = p.name;
+                    select.add(opt);
+                }
+            });
+
+            // Operações filtradas e coloridas (últimas para o jogador)
+            const opsList = document.getElementById('operations');
+            opsList.innerHTML = '';
+            const playerOps = data.operations.filter(op => op[6] === currentUser).slice(-10).reverse();
+            playerOps.forEach(op => {
+                const li = document.createElement('li');
+                li.textContent = `${op[0]}: ${op[2]} → ${op[3]} ${op[4]} ${op[5] === '+' ? '+' : '-'} ${op[4]}`;
+                li.className = op[5] === '+' ? 'positive' : 'negative';
+                opsList.appendChild(li);
+            });
+        };
+
+        window.transfer = async () => {
+            const to = document.getElementById('recipient').value;
+            const amount = document.getElementById('amount').value;
+            const toAll = document.getElementById('toAll').checked;
+            if (!amount || parseInt(amount) <= 0) return alert('Valor inválido');
+            const res = await postData('transfer', { from: currentUser, to, amount, isToAll: toAll });
+            if (res.success) {
+                document.getElementById('amount').value = '';
+                document.getElementById('toAll').checked = false;
+                updateData();
+                alert('Transferência ok!');
+            }
+        };
+
+        window.clearGame = async () => {
+            if (confirm('Limpar tudo?')) {
+                const res = await postData('clear', { user: 'TC Bank' });
+                if (res.success) {
+                    updateData();
+                    alert('Partida reiniciada!');
+                }
+            }
+        };
+
+        // Inicializar
+        for (let i = 1; i <= 10; i++) {
+            const opt = document.createElement('option');
+            opt.value = i;
+            opt.text = `Jogador ${i}`;
+            document.getElementById('playerSlot').add(opt);
+        }
+        updateData(); // Carrega inicial
+    </script>
+</body>
+</html>
